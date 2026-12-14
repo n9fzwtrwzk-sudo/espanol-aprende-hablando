@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6b6eea">
+<title>Español — Aprende Hablando</title>
+<style>
+:root{--purple:#667eea;--pink:#f5576c;--ink:#20243a;--muted:#778099}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:linear-gradient(135deg,#667eea,#764ba2);min-height:100svh;display:flex;align-items:center;justify-content:center;padding:12px;color:var(--ink)}
+.app{width:100%;max-width:680px;height:min(900px,94svh);min-height:520px;background:#fff;border-radius:24px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px #15133b55}
+header{background:linear-gradient(135deg,#f093fb,#f5576c);color:white;text-align:center;padding:19px 16px 15px}
+header h1{font-size:25px;margin:0;font-weight:800;letter-spacing:.2px}
+.sub{font-size:13px;margin:5px 0 0;opacity:.95}
+.toolbar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid #eee;background:white}
+.toolbar label{font-size:12px;color:var(--muted);font-weight:700}
+select{border:1px solid #e2e5ef;border-radius:12px;padding:8px 10px;background:#fff;color:var(--ink);font-size:13px}
+.spacer{flex:1}
+.smallbtn{border:1px solid #e2e5ef;background:#fff;border-radius:12px;padding:8px 10px;color:#555b70;font-size:12px;font-weight:700}
+.chat{flex:1;overflow-y:auto;padding:18px 15px;display:flex;flex-direction:column;gap:11px;background:#f7f7fb;scroll-behavior:smooth}
+.msg{max-width:88%;padding:12px 15px;border-radius:18px;font-size:15px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap;box-shadow:0 2px 5px #00000008}
+.msg.user{align-self:flex-end;background:var(--purple);color:white;border-bottom-right-radius:5px}
+.msg.bot{align-self:flex-start;background:white;color:#303447;border:1px solid #e8e9f0;border-bottom-left-radius:5px}
+.msg.correction{align-self:flex-start;background:#fff5d9;color:#72551a;border:1px solid #f5e4a9;font-size:14px}
+.msg.translation{align-self:flex-start;background:#eaf7f0;color:#286044;border:1px solid #d7eddf;font-size:14px}
+.msg .tag{display:block;font-size:11px;font-weight:800;opacity:.72;margin-bottom:4px}
+.controls{display:flex;gap:8px;padding:12px;background:white;border-top:1px solid #eee;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.mic,.send{width:48px;height:48px;flex:0 0 48px;border:0;border-radius:50%;font-size:20px;color:white;cursor:pointer}
+.mic{background:var(--pink)}.mic.recording{background:#d90025;animation:pulse .9s infinite}
+.send{background:var(--purple)}
+#textInput{min-width:0;flex:1;border:1px solid #dfe2ec;border-radius:25px;padding:0 16px;font-size:15px;outline:none}
+#textInput:focus{border-color:var(--purple);box-shadow:0 0 0 3px #667eea18}
+.status{padding:7px 10px;text-align:center;font-size:12px;color:#85899a;background:white;border-top:1px solid #f0f0f0}
+.hint{font-size:11px;color:#9a9dad;text-align:center;padding:0 12px 7px;background:white}
+@keyframes pulse{50%{transform:scale(1.08)}}
+@media(max-width:480px){body{padding:0;background:#fff}.app{height:100svh;min-height:0;border-radius:0;max-width:none;box-shadow:none}header{padding-top:max(17px,env(safe-area-inset-top))}.chat{padding:14px 11px}.msg{max-width:92%}}
+</style>
+</head>
+<body>
+<main class="app">
+  <header><h1>🇪🇸 Español</h1><p class="sub">Tkellem m3aya, w ana nsahhho lik</p></header>
+  <div class="toolbar">
+    <label for="level">NIVEL</label>
+    <select id="level" aria-label="Nivel"><option value="A1">A1 — Principiante</option><option value="A2">A2 — Básico</option><option value="B1">B1 — Intermedio</option></select>
+    <span class="spacer"></span>
+    <button class="smallbtn" id="clearBtn" type="button">Nueva charla</button>
+  </div>
+  <section id="chat" class="chat" aria-live="polite"></section>
+  <div class="controls">
+    <button id="micBtn" class="mic" type="button" aria-label="Hablar">🎤</button>
+    <input id="textInput" type="text" placeholder="Kteb hna b Español..." autocomplete="off">
+    <button id="sendBtn" class="send" type="button" aria-label="Enviar">➤</button>
+  </div>
+  <div class="hint">T9der tkteb ola thder b espagnol • حاول تجاوب بالإسبانية</div>
+  <div class="status" id="status">واجد — ¡Vamos a practicar!</div>
+</main>
+<script>
+(() => {
+  const chat = document.getElementById("chat");
+  const micBtn = document.getElementById("micBtn");
+  const textInput = document.getElementById("textInput");
+  const sendBtn = document.getElementById("sendBtn");
+  const statusEl = document.getElementById("status");
+  const levelEl = document.getElementById("level");
+  const clearBtn = document.getElementById("clearBtn");
+  let history = [];
+  let recognition = null;
+  let isRecording = false;
+  let busy = false;
+
+  const tutorRules = (level) => `You are a friendly Spanish conversation tutor for a Moroccan Darija-speaking adult.
+Teach at CEFR ${level} level. The learner may write or speak Spanish, Moroccan Darija, Arabic, or English.
+Return ONLY valid JSON with exactly these keys:
+{"reply":"short natural Spanish response and a question to continue the conversation","correction":"Darija explanation of the learner's Spanish mistake and the corrected Spanish sentence; empty if no mistake","translation":"Moroccan Darija translation of your Spanish reply"}
+Rules: Keep Spanish simple for ${level}; usually 1-3 short sentences. If the learner writes Darija/Arabic/English, translate their intended sentence into natural Spanish, explain briefly in Darija, and invite them to repeat it. Never shame the learner. Do not invent a correction when the Spanish is correct. Use Moroccan Darija, not Modern Standard Arabic, in correction and translation. No markdown fences.`;
+
+  function addMsg(text, kind="bot", label="") {
+    const div = document.createElement("div");
+    div.className = `msg ${kind}`;
+    if (label) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = label;
+      div.appendChild(tag);
+    }
+    div.appendChild(document.createTextNode(text));
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+  }
+  function setStatus(s){statusEl.textContent=s}
+  function speak(text){
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "es-ES"; u.rate = 0.88;
+    const voices = window.speechSynthesis.getVoices();
+    const voice = voices.find(v => v.lang === "es-ES") || voices.find(v => v.lang.startsWith("es"));
+    if (voice) u.voice = voice;
+    window.speechSynthesis.speak(u);
+  }
+  async function askAI(userText){
+    history.push({role:"user",content:userText});
+    const response = await fetch("/api/chat", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({level:levelEl.value, history})
+    });
+    const data = await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error || `Erreur serveur (${response.status})`);
+    history.push({role:"assistant",content:JSON.stringify(data)});
+    return data;
+  }
+  async function handleUser(raw){
+    const value = raw.trim();
+    if(!value || busy) return;
+    addMsg(value,"user");
+    textInput.value = "";
+    busy = true; sendBtn.disabled = true; setStatus("🤔 كنوجد الجواب...");
+    try{
+      const result = await askAI(value);
+      if(result.correction) addMsg(result.correction,"correction","✏️ التصحيح");
+      if(result.reply) addMsg(result.reply,"bot","🇪🇸 Español");
+      if(result.translation) addMsg(result.translation,"translation","🇲🇦 بالدارجة");
+      if(result.reply) speak(result.reply);
+      setStatus("واجد — دورك تجاوب!");
+    }catch(err){
+      addMsg("وقع مشكل: "+err.message,"bot","⚠️ تنبيه");
+      setStatus("ما قدرش يتصل بالخدمة. تأكد من إعداد API.");
+    }finally{busy=false;sendBtn.disabled=false;textInput.focus()}
+  }
+  function stopRec(){
+    isRecording=false;micBtn.classList.remove("recording");
+    if(statusEl.textContent.includes("كنسمع")) setStatus("واجد — كتب ولا عاود جرّب");
+  }
+  function initSpeech(){
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR){setStatus("التعرف على الصوت ما مدعومش هنا؛ استعمل الكتابة.");return}
+    recognition=new SR(); recognition.lang="es-ES"; recognition.interimResults=false; recognition.continuous=false;
+    recognition.onstart=()=>{isRecording=true;micBtn.classList.add("recording");setStatus("🎤 كنسمع... هضر بالإسبانية")};
+    recognition.onresult=e=>handleUser(e.results[0][0].transcript);
+    recognition.onerror=e=>{setStatus("مشكل فالميكروفون: "+e.error);stopRec()};
+    recognition.onend=stopRec;
+  }
+  micBtn.addEventListener("click",()=>{
+    if(!recognition) initSpeech();
+    if(!recognition) return;
+    if(isRecording) recognition.stop();
+    else {try{recognition.start()}catch(e){setStatus("عاود ضغط على الميكروفون")}}
+  });
+  sendBtn.addEventListener("click",()=>handleUser(textInput.value));
+  textInput.addEventListener("keydown",e=>{if(e.key==="Enter")handleUser(textInput.value)});
+  clearBtn.addEventListener("click",()=>{
+    history=[]; chat.replaceChildren();
+    addMsg("¡Hola! Soy tu profesor de español. ¿Cómo te llamas?","bot","🇪🇸 Español");
+    addMsg("Salam! أنا الأستاذ ديالك. نبداو بشوية بشوية. جاوب بالإسبانية إلا قدرت.","translation","🇲🇦 بالدارجة");
+    setStatus("بداية محادثة جديدة");
+  });
+  addMsg("¡Hola! Soy tu profesor de español. ¿Cómo te llamas?","bot","🇪🇸 Español");
+  addMsg("Salam! أنا الأستاذ ديالك. نبداو بشوية بشوية. جاوب بالإسبانية إلا قدرت.","translation","🇲🇦 بالدارجة");
+  initSpeech();
+})();
+</script>
+</body>
+</html>
